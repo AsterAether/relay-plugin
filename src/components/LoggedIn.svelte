@@ -29,7 +29,10 @@
 	let errorLog = curryLog("LoggedIn.svelte", "error");
 
 	let lm: LoginManager;
-	let automaticFlow = writable<boolean>(!Platform.isIosApp);
+	// Disable automatic OAuth2 flow — it uses PB's realtime @oauth2 subscription
+	// which doesn't work in Electron/Obsidian. The automatic flow also consumes
+	// the OAuth2 code, preventing the manual fallback from working.
+	let automaticFlow = writable<boolean>(false);
 	let pending = writable<boolean>(false);
 	lm = plugin.loginManager;
 	let timedOut = writable<boolean>(false);
