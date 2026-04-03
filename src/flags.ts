@@ -28,7 +28,7 @@ export const FeatureFlagDefaults: FeatureFlags = {
 	enableCanvasSync: false,
 	enableVerifyUploads: false,
 	enableAutomaticDiffResolution: true,
-	enableDiscordLogin: false,
+	enableDiscordLogin: true,
 	enableSelfManageHosts: true,
 	enableToasts: true,
 	enablePresenceAvatars: true,

@@ -670,7 +670,10 @@ export class BackgroundSync extends HasLogging {
 		entity: S3RemoteDocument | S3RemoteCanvas,
 	): string {
 		const urlObj = new URL(clientToken.url);
-		urlObj.protocol = "https:";
+		// Map ws/wss to http/https; keep http for local dev
+		if (urlObj.protocol === "ws:") urlObj.protocol = "http:";
+		else if (urlObj.protocol === "wss:") urlObj.protocol = "https:";
+		else if (urlObj.hostname !== "localhost" && !urlObj.hostname.startsWith("127.")) urlObj.protocol = "https:";
 		const parts = urlObj.pathname.split("/");
 		parts.pop();
 		parts.push(clientToken.docId);

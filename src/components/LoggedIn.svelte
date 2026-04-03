@@ -38,6 +38,43 @@
 	let selectedProvider = writable<string>("");
 	let flagManager = FeatureFlagManager.getInstance();
 
+	// Endpoint selector state
+	const endpointManager = lm.getEndpointManager();
+	const defaultUrls = endpointManager.getDefaultUrls();
+	let selectedEndpoint = endpointManager.getEndpointOverride() || "";
+	let customUrl = "";
+	let showCustomInput = false;
+
+	async function onEndpointChange() {
+		if (selectedEndpoint === "__custom__") {
+			showCustomInput = true;
+			return;
+		}
+		showCustomInput = false;
+		await applyEndpoint(selectedEndpoint);
+	}
+
+	async function applyCustomEndpoint() {
+		if (!customUrl.trim()) return;
+		selectedEndpoint = customUrl.trim().replace(/\/$/, "");
+		showCustomInput = false;
+		await applyEndpoint(selectedEndpoint);
+	}
+
+	async function applyEndpoint(url: string) {
+		const override = url || null;
+		endpointManager.setEndpointOverride(override);
+		await plugin.endpointSettings.update((current) => ({
+			...current,
+			endpointOverride: override || undefined,
+		}));
+		lm.resetPocketBase();
+		// Re-fetch auth methods from new server
+		hasProviderInfo.set(false);
+		providers = {};
+		initiate();
+	}
+
 	let providers: Record<string, Provider> = {};
 	let hasProviderInfo = writable<boolean>(false);
 	const loginSettings = lm.loginSettings;
@@ -325,6 +362,19 @@
 	{/if}
 	<div class="welcome">
 		<WelcomeHeader />
+		<div class="endpoint-selector">
+			<select bind:value={selectedEndpoint} on:change={onEndpointChange}>
+				<option value="">Default ({defaultUrls.authUrl})</option>
+				<option value="http://localhost:8080">Local (localhost:8080)</option>
+				<option value="__custom__">Custom...</option>
+			</select>
+			{#if showCustomInput}
+				<div class="endpoint-custom-input">
+					<input type="text" bind:value={customUrl} placeholder="http://your-server:8080" />
+					<button class="mod-cta" on:click={applyCustomEndpoint}>Apply</button>
+				</div>
+			{/if}
+		</div>
 		{#if $automaticFlow}
 			<div class="login-buttons">
 				{#each $visibleProviders as provider (provider)}
@@ -685,5 +735,41 @@
 		margin-bottom: 1rem;
 		font-size: 0.85em;
 		color: var(--text-normal);
+	}
+
+	.endpoint-selector {
+		margin-bottom: 16px;
+		text-align: center;
+	}
+
+	.endpoint-selector select {
+		padding: 4px 8px;
+		border: 1px solid var(--background-modifier-border);
+		border-radius: var(--radius-s);
+		background: var(--background-primary);
+		color: var(--text-muted);
+		font-size: 0.85em;
+	}
+
+	.endpoint-custom-input {
+		display: flex;
+		gap: 6px;
+		margin-top: 8px;
+		justify-content: center;
+	}
+
+	.endpoint-custom-input input {
+		padding: 4px 8px;
+		border: 1px solid var(--background-modifier-border);
+		border-radius: var(--radius-s);
+		background: var(--background-primary);
+		color: var(--text-normal);
+		font-size: 0.85em;
+		width: 200px;
+	}
+
+	.endpoint-custom-input button {
+		font-size: 0.85em;
+		padding: 4px 10px;
 	}
 </style>

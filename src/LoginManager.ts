@@ -171,6 +171,25 @@ export class LoginManager extends Observable<LoginManager> {
 	resolve?: (code: string) => Promise<RecordAuthResponse<RecordModel>>;
 	private endpointManager: EndpointManager;
 
+	/**
+	 * Recreate the PocketBase instance with the current endpoint URL.
+	 * Safe to call pre-login (clears auth state).
+	 */
+	resetPocketBase() {
+		const url = this.endpointManager.getAuthUrl();
+		this.pb = new PocketBase(url, this.authStore);
+		this.pb.beforeSend = (reqUrl, options) => {
+			if (!this.pb.authStore.isValid && this.user) {
+				this.logout();
+			}
+			options.fetch = customFetch;
+			options.headers = Object.assign({}, options.headers, {
+				"Relay-Version": GIT_TAG,
+			});
+			return { url: reqUrl, options };
+		};
+	}
+
 	constructor(
 		vaultName: string,
 		openSettings: () => Promise<void>,
@@ -535,7 +554,7 @@ export class LoginManager extends Observable<LoginManager> {
 				}
 				this.pb
 					.collection("code_exchange")
-					.getOne(provider.info.state.slice(0, 15))
+					.getOne(provider.info.state.slice(0, 15).toLowerCase())
 					.then((response) => {
 						if (response) {
 							clearInterval(timer);
