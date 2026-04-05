@@ -90,6 +90,9 @@ async function refresh(
 
 		if (!response.ok) {
 			debug(response.status, await response.text());
+			if (response.status === 401) {
+				loginManager.logout();
+			}
 			onError(Error(`Received status code ${response.status} from an API.`));
 			return;
 		}

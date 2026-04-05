@@ -260,6 +260,10 @@ export class LoginManager extends Observable<LoginManager> {
 						userId: decodedPayload.id,
 						email: decodedPayload.email,
 					});
+				})
+				.catch((err) => {
+					this.log("Auth refresh failed, logging out", err);
+					this.logout();
 				});
 		}
 	}
