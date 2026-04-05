@@ -15,6 +15,9 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import { Observable } from "lib0/observable";
 import * as math from "lib0/math";
 import * as url from "lib0/url";
+import { curryLog } from "../debug";
+
+const log = curryLog("[YSweet]");
 
 export const messageSync = 0;
 export const messageQueryAwareness = 3;
@@ -122,6 +125,8 @@ const readMessage = (
 
 const setupWS = (provider: YSweetProvider) => {
 	if (provider.shouldConnect && provider.ws === null) {
+		const maskedUrl = provider.url.replace(/token=[^&]+/, "token=[REDACTED]");
+		log(` setupWS: opening WebSocket to ${maskedUrl}`);
 		const websocket = new provider._WS(provider.url);
 		websocket.binaryType = "arraybuffer";
 		provider.ws = websocket;
@@ -137,9 +142,11 @@ const setupWS = (provider: YSweetProvider) => {
 			}
 		};
 		websocket.onerror = (event) => {
+			log(` WS onerror: ${(event as any)?.message || event?.type || "unknown error"}`);
 			provider.emit("connection-error", [event, provider]);
 		};
 		websocket.onclose = (event) => {
+			log(` WS onclose: code=${event.code} reason="${event.reason}" wasConnected=${provider.wsconnected}`);
 			provider.emit("connection-close", [event, provider]);
 			provider.ws = null;
 			provider.wsconnecting = false;
@@ -160,23 +167,26 @@ const setupWS = (provider: YSweetProvider) => {
 						intent: provider.intent,
 					},
 				]);
-			} else {
-				provider.wsUnsuccessfulReconnects++;
-			}
-			// Start with no reconnect timeout and increase timeout by
-			// using exponential backoff starting with 100ms
-			if (provider.canReconnect()) {
-				setTimeout(
-					setupWS,
-					math.min(
+				// Only auto-reconnect for dropped connections (was previously connected).
+				// Failed initial connections (e.g. expired token) are handled by
+				// HasProvider's connection-error handler which refreshes the token first.
+				if (provider.canReconnect()) {
+					const delay = math.min(
 						math.pow(2, provider.wsUnsuccessfulReconnects) * 100,
 						provider.maxBackoffTime,
-					),
-					provider,
-				);
+					);
+					log(` dropped connection — auto-reconnect in ${delay}ms (attempt ${provider.wsUnsuccessfulReconnects + 1})`);
+					setTimeout(setupWS, delay, provider);
+				} else {
+					log(` dropped connection — giving up (maxErrors=${provider.maxConnectionErrors})`);
+				}
+			} else {
+				provider.wsUnsuccessfulReconnects++;
+				log(` connection never opened — deferring to HasProvider for token refresh (failures=${provider.wsUnsuccessfulReconnects})`);
 			}
 		};
 		websocket.onopen = () => {
+			log(` WS onopen: connected successfully`);
 			provider.wsLastMessageReceived = time.getUnixTime();
 			provider.wsconnecting = false;
 			provider.wsconnected = true;
@@ -612,7 +622,9 @@ export class YSweetProvider extends Observable<string> {
 
 
 	connect() {
+		log(` provider.connect() called — wsconnected=${this.wsconnected} ws=${this.ws !== null ? "exists" : "null"}`);
 		this.shouldConnect = true;
+		this.wsUnsuccessfulReconnects = 0;
 		if (!this.wsconnected && this.ws === null) {
 			setupWS(this);
 			this.connectBc();

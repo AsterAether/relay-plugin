@@ -251,6 +251,12 @@ export class TokenStore<TokenType extends HasToken> {
 		return this.tokenMap?.get(documentId)?.token;
 	}
 
+	invalidate(documentId: string) {
+		this.log(`invalidating token for ${documentId}`);
+		this.tokenMap.delete(documentId);
+		this._activePromises.delete(documentId);
+	}
+
 	private getTokenFromNetwork(
 		documentId: string,
 		friendlyName: string,

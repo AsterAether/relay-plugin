@@ -90,13 +90,21 @@ export class HasProvider extends HasLogging {
 
 		this._provider = makeProvider(this.clientToken, this.ydoc, user);
 
+		let connectionErrorCount = 0;
 		const connectionErrorSub = this.providerConnectionErrorSubscription(
 			(event) => {
-				this.log(`[${this.path}] disconnection event`, event);
-				const shouldConnect = this._provider.canReconnect();
+				connectionErrorCount++;
+				this.log(`connection-error for "${this.path}" (error #${connectionErrorCount}/${this._provider.maxConnectionErrors})`);
+				// Invalidate the cached token so the next connect() fetches fresh from network
+				this.tokenStore.invalidate(S3RN.encode(this.s3rn));
 				this.disconnect();
-				if (shouldConnect) {
+				// Retry with a fresh token, but give up after maxConnectionErrors
+				// to avoid infinite loops (e.g. if the token endpoint is also failing).
+				if (connectionErrorCount <= this._provider.maxConnectionErrors) {
+					this.log(`reconnecting "${this.path}" with fresh token (invalidated cache)...`);
 					this.connect();
+				} else {
+					this.log(`giving up on "${this.path}" after ${connectionErrorCount} errors`);
 				}
 			},
 		);
@@ -105,6 +113,12 @@ export class HasProvider extends HasLogging {
 
 		const stateSub = this.providerStateSubscription(
 			(state: ConnectionState) => {
+				if (state.status === "connected") {
+					if (connectionErrorCount > 0) {
+						this.log(`"${this.path}" connected — resetting error count (was ${connectionErrorCount})`);
+					}
+					connectionErrorCount = 0;
+				}
 				this.notifyListeners();
 			},
 		);
@@ -193,16 +207,24 @@ export class HasProvider extends HasLogging {
 
 	connect(): Promise<boolean> {
 		if (this.connected) {
+			this.log(`connect() called for "${this.path}" — already connected, skipping`);
 			return Promise.resolve(true);
 		}
+		this.log(`connect() for "${this.path}" — fetching fresh token...`);
 		return this.getProviderToken()
 			.then((clientToken) => {
+				const expiry = clientToken.expiryTime ? new Date(clientToken.expiryTime).toISOString() : "unknown";
+				this.log(`"${this.path}" got token (expires ${expiry}) — connecting WS`);
 				this.refreshProvider(clientToken); // XXX is this still needed?
 				this._provider.connect();
-				this.notifyListeners();
+				// Note: notifyListeners() is NOT called here to avoid feedback loops.
+				// The provider's "status" event will trigger notifyListeners() when the
+				// connection state actually changes (via providerStateSubscription).
 				return true;
 			})
 			.catch((e) => {
+				this.log(`"${this.path}" token fetch failed: ${e?.message || e}`);
+				this._provider.emit("connection-error", [e, this._provider]);
 				return false;
 			});
 	}
