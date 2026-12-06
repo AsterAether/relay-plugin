@@ -29,7 +29,9 @@
 	let errorLog = curryLog("LoggedIn.svelte", "error");
 
 	let lm: LoginManager;
-	let automaticFlow = writable<boolean>(!Platform.isIosApp);
+	// Automatic OAuth2 relies on PB's realtime @oauth2 subscription, which fails
+	// against self-hosted control planes in Obsidian; always use the manual flow.
+	let automaticFlow = writable<boolean>(false);
 	let pending = writable<boolean>(false);
 	lm = plugin.loginManager;
 	let timedOut = writable<boolean>(false);
