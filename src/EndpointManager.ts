@@ -57,6 +57,7 @@ export interface TenantConfig {
 export interface EndpointSettings {
 	tenants?: TenantConfig[];  // List of configured tenants
 	activeTenantId?: string;  // ID of currently active tenant
+	endpointOverride?: string;  // Direct URL override (bypasses tenant validation)
 	_lastValidationError?: string;
 	_lastValidationAttempt?: number;
 }
@@ -102,9 +103,24 @@ export class EndpointManager {
 	private log = curryLog("[EndpointManager]");
 	private _validatedApiUrl?: string;
 	private _validatedAuthUrl?: string;
+	private _overrideUrl?: string;
 	private _publicKeyCache?: CryptoKey;
 
-	constructor(private settings: NamespacedSettings<EndpointSettings>) {}
+	constructor(private settings: NamespacedSettings<EndpointSettings>) {
+		this._overrideUrl = this.settings.get().endpointOverride || undefined;
+	}
+
+	/**
+	 * Set a direct URL override. Bypasses tenant validation entirely.
+	 * Pass null to clear and revert to defaults.
+	 */
+	setEndpointOverride(url: string | null) {
+		this._overrideUrl = url || undefined;
+	}
+
+	getEndpointOverride(): string | undefined {
+		return this._overrideUrl;
+	}
 
 	/**
 	 * Check if we're running in a development/staging environment
@@ -189,17 +205,17 @@ export class EndpointManager {
 	}
 
 	/**
-	 * Get the current API URL - either validated custom URL or default
+	 * Get the current API URL - override > validated tenant > default
 	 */
 	getApiUrl(): string {
-		return this._validatedApiUrl || API_URL;
+		return this._overrideUrl || this._validatedApiUrl || API_URL;
 	}
 
 	/**
-	 * Get the current AUTH URL - either validated custom URL or default
+	 * Get the current AUTH URL - override > validated tenant > default
 	 */
 	getAuthUrl(): string {
-		return this._validatedAuthUrl || AUTH_URL;
+		return this._overrideUrl || this._validatedAuthUrl || AUTH_URL;
 	}
 
 	/**

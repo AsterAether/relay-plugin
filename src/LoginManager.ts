@@ -434,6 +434,17 @@ export class LoginManager extends Observable<LoginManager> {
 		return result;
 	}
 
+	/**
+	 * Recreate the PocketBase instance with the current endpoint URL.
+	 * Safe to call pre-login (clears auth state).
+	 */
+	resetPocketBase() {
+		this.pb.cancelAllRequests();
+		void this.pb.realtime.unsubscribe();
+		this.pb = this.createPocketBase(this.endpointManager.getAuthUrl());
+		this.updateNetworkMetricDomains();
+	}
+
 	private createPocketBase(authUrl: string): PocketBase {
 		const pbLog = curryLog("[Pocketbase]", "debug");
 		// Concurrent consumers must not cancel one another when the transport honors signals.
