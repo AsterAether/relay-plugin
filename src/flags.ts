@@ -91,7 +91,7 @@ export const FeatureFlagSchema: {
 			"Decorate links in conflict diffs as resolved or missing using Obsidian's link cache.",
 	},
 	enableDiscordLogin: {
-		default: false,
+		default: true,
 		category: "labs",
 		title: "Discord OAuth sign-in",
 		description:
